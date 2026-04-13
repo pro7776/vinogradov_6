@@ -1,3 +1,4 @@
+from app.core.security import require_role
 from fastapi import APIRouter, Depends, HTTPException, Security
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,3 +46,8 @@ async def read_user(user_id: int, db: AsyncSession = Depends(get_db)):
     if not user:
         raise HTTPException(404, "User not found")
     return user
+
+
+@router.get("/admin-only", dependencies=[Depends(require_role("admin"))])
+async def admin_endpoint():
+    return {"message": "Welcome, admin!"}

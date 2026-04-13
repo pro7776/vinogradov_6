@@ -10,3 +10,4 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     is_active = Column(Boolean, default=True)
     scopes = Column(String, default="read:items")
+    role = Column(String, default="user")   # новое поле

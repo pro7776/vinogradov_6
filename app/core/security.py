@@ -109,3 +109,12 @@ def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> 
         expire = datetime.utcnow() + timedelta(days=7)
     to_encode.update({"exp": expire, "jti": str(uuid4())})
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+def require_role(required_role: str):
+    async def role_checker(current_user: User = Depends(get_current_user)):
+        if current_user.role != required_role:
+            raise HTTPException(
+                status_code=403, detail=f"Role {required_role} required")
+        return current_user
+    return role_checker

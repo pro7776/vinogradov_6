@@ -35,8 +35,8 @@ async def login(
     access_token_expires = timedelta(
         minutes=settings.access_token_expire_minutes)
     access_token = create_access_token(
-        data={"sub": user.email, "scopes": user.scopes},
-        expires_delta=access_token_expires
+        data={"sub": user.email, "scopes": user.scopes, "role": user.role},
+        expires_delta=timedelta(minutes=settings.access_token_expire_minutes)
     )
 
     refresh_token_expires = timedelta(days=7)
