@@ -10,6 +10,7 @@ from app.models import User, RefreshToken
 from app.database import get_db
 from app.core.security import verify_password, create_access_token, create_refresh_token
 from app.config import settings
+from app.logger import logger
 
 router = APIRouter(tags=["authentication"])
 
@@ -23,13 +24,13 @@ async def login(
     user = result.scalar_one_or_none()
     if not user or not verify_password(form_data.password, user.hashed_password):
         # Логирование можно добавить позже, пока просто print
-        print(f"Failed login attempt for email: {form_data.username}")
+        logger.warning(f"Failed login attempt for email: {form_data.username}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    print(f"User {user.email} logged in successfully")
+    logger.info(f"User {user.email} logged in successfully")
 
     access_token_expires = timedelta(
         minutes=settings.access_token_expire_minutes)

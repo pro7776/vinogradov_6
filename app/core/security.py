@@ -11,6 +11,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import User
 from app.schemas import TokenData
+from app.logger import logger
 
 # Хеширование паролей
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -73,12 +74,14 @@ async def get_current_user(
         if email is None:
             raise credentials_exception
         token_data = TokenData(email=email, scopes=token_scopes)
-    except JWTError:
+    except JWTError as e:
+        logger.error(f"JWT decode error: {e}")
         raise credentials_exception
 
     result = await db.execute(select(User).where(User.email == token_data.email))
     user = result.scalar_one_or_none()
     if user is None:
+        logger.warning(f"User {token_data.email} not found in DB")
         raise credentials_exception
 
     # Проверка scopes только если они были запрошены (через Security(...))
@@ -87,6 +90,7 @@ async def get_current_user(
         user_scopes = token_data.scopes.split()
         for scope in required_scopes:
             if scope not in user_scopes:
+                logger.warning(f"User {user.email} missing scope {scope}")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Not enough permissions. Required scope: {scope}",
