@@ -1,11 +1,10 @@
-from app.core.security import get_current_user
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Security
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.models import User
 from app.database import get_db
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, get_current_user
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -29,6 +28,16 @@ async def read_users(skip: int = 0, limit: int = 10, db: AsyncSession = Depends(
     return result.scalars().all()
 
 
+@router.get("/me", response_model=schemas.User)
+async def read_users_me(current_user: User = Security(get_current_user)):
+    return current_user
+
+
+@router.get("/protected-items")
+async def protected_items(current_user: User = Security(get_current_user, scopes=["read:items"])):
+    return [{"item": "secret", "description": "You have read:items scope"}]
+
+
 @router.get("/{user_id}", response_model=schemas.User)
 async def read_user(user_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.id == user_id))
@@ -36,8 +45,3 @@ async def read_user(user_id: int, db: AsyncSession = Depends(get_db)):
     if not user:
         raise HTTPException(404, "User not found")
     return user
-
-
-@router.get("/me", response_model=schemas.User)
-async def read_users_me(current_user: User = Depends(get_current_user)):
-    return current_user

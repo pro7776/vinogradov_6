@@ -1,21 +1,22 @@
-from app.schemas import TokenData
-from fastapi.security import OAuth2PasswordBearer
-from fastapi import Depends, HTTPException, status
-from jose import JWTError
-from app.config import settings
-from jose import jwt
 from datetime import datetime, timedelta, timezone
+from jose import jwt, JWTError
 from passlib.context import CryptContext
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer, SecurityScopes
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
 from app.database import get_db
 from app.models import User
+from app.schemas import TokenData
 
+# Хеширование паролей
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    # bcrypt: обрезаем до 72 символов
+    # bcrypt: обрезаем до 72 символов (опционально, если пароль длинный)
     plain_password = plain_password[:72]
     return pwd_context.verify(plain_password, hashed_password)
 
@@ -24,6 +25,8 @@ def get_password_hash(password: str) -> str:
     # bcrypt: обрезаем до 72 символов
     truncated = password[:72]
     return pwd_context.hash(truncated)
+
+# Создание JWT токена
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
@@ -38,10 +41,24 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     return encoded_jwt
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+# OAuth2 схема (для Swagger и получения токена)
+oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="token",
+    scopes={
+        "read:items": "Read items",
+        "write:items": "Create or update items",
+        "admin": "Administrative access",
+    },
+)
+
+# Получение текущего пользователя из токена
 
 
-async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession = Depends(get_db)) -> User:
+async def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db),
+    security_scopes: SecurityScopes = None,  # теперь необязательный
+) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -51,9 +68,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession
         payload = jwt.decode(token, settings.secret_key,
                              algorithms=[settings.algorithm])
         email: str = payload.get("sub")
+        token_scopes = payload.get("scopes", "")
         if email is None:
             raise credentials_exception
-        token_data = TokenData(email=email)
+        token_data = TokenData(email=email, scopes=token_scopes)
     except JWTError:
         raise credentials_exception
 
@@ -61,4 +79,16 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession
     user = result.scalar_one_or_none()
     if user is None:
         raise credentials_exception
+
+    # Проверка scopes только если они были запрошены (через Security(...))
+    if security_scopes and security_scopes.scopes:
+        required_scopes = security_scopes.scopes
+        user_scopes = token_data.scopes.split()
+        for scope in required_scopes:
+            if scope not in user_scopes:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Not enough permissions. Required scope: {scope}",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     return user
