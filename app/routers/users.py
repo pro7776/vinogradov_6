@@ -1,3 +1,4 @@
+from app.core.security import get_current_user
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,3 +36,8 @@ async def read_user(user_id: int, db: AsyncSession = Depends(get_db)):
     if not user:
         raise HTTPException(404, "User not found")
     return user
+
+
+@router.get("/me", response_model=schemas.User)
+async def read_users_me(current_user: User = Depends(get_current_user)):
+    return current_user
