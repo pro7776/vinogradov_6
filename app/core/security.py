@@ -1,3 +1,4 @@
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from passlib.context import CryptContext
@@ -92,3 +93,15 @@ async def get_current_user(
                     headers={"WWW-Authenticate": "Bearer"},
                 )
     return user
+
+
+# Функция создания refresh token (долгоживущий)
+
+def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> str:
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(days=7)
+    to_encode.update({"exp": expire, "jti": str(uuid4())})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
