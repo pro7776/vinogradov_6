@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.models import User
 from app.database import get_db
+from app.core.security import get_password_hash
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -13,8 +14,8 @@ async def create_user(user: schemas.UserCreate, db: AsyncSession = Depends(get_d
     result = await db.execute(select(User).where(User.email == user.email))
     if result.scalar_one_or_none():
         raise HTTPException(400, "Email already registered")
-    # Временно храним пароль в открытом виде
-    db_user = User(email=user.email, hashed_password=user.password)
+    hashed = get_password_hash(user.password)
+    db_user = User(email=user.email, hashed_password=hashed)
     db.add(db_user)
     await db.commit()
     await db.refresh(db_user)
